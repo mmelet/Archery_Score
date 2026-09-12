@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Archery Score</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2c3e50">
+<link rel="apple-touch-icon" href="icon-192x192.png">
+<style>
+  :root {
+    --primary: #2c3e50;
+    --bg-color: #f4f7f6;
+    --card-bg: #ffffff;
+    --border: #e0e0e0;
+    --gold: #f1c40f;
+    --red: #e74c3c;
+    --blue: #3498db;
+    --icon-gray: #95a5a6;
+    --text-main: #333;
+    --text-sub: #666;
+    --action-bar-height: 90px;
+  }
+  
+  
+  * { 
+    box-sizing: border-box; 
+    margin: 0; padding: 0; 
+    font-family: -apple-system, sans-serif; 
+    -webkit-tap-highlight-color: transparent; 
+  }
+
+  body { background-color: #333; display: flex; justify-content: center; height: 100vh; overflow: hidden; }
+  
+  #app-container {
+    width: 100%; max-width: 400px; height: 100%;
+    background-color: var(--bg-color); display: flex; flex-direction: column; position: relative;
+    overflow: hidden;
+  }
+
+  header { 
+    background: var(--primary); color: white; padding: 0 15px; 
+    display: flex; justify-content: space-between; align-items: center;
+    font-weight: bold; height: 56px; flex-shrink: 0; z-index: 10;
+  }
+
+  .scroll-area, #history-area, #history-list, body, .view {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scroll-area::-webkit-scrollbar, 
+  #history-area::-webkit-scrollbar, 
+  #history-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  
+  .view { 
+    width: 100%; height: 100%; display: flex; flex-direction: column; 
+    position: absolute; top: 0; left: 0; 
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); 
+    background: var(--bg-color);
+    transform: translateX(100%);
+    z-index: 1;
+  }
+  .view.active { 
+    transform: translateX(0);
+    z-index: 2;
+  }
+  
+  .view.prev-active {
+    transform: translateX(0);
+    z-index: 1;
+    transition: none;
+  }
+
+  .scroll-area { flex: 1; overflow-y: auto; padding: 20px; transition: padding-bottom 0.3s ease; }
+
+  .memo-area {
+    width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: #fffbe6; font-size: 14px; color: var(--text-main); line-height: 1.5;
+    resize: none; overflow: hidden; outline: none; margin-bottom: 20px;
+  }
+  
+  .detail-memo-area {
+    width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px;
+    background: white; font-size: 14px; color: var(--text-main); line-height: 1.5;
+    resize: none; outline: none; margin-top: 10px; min-height: 80px;
+  }
+
+  .start-card {
+    background: var(--primary); color: white; padding: 40px 20px; border-radius: 12px;
+    text-align: center; margin-bottom: 25px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  }
+  .activity-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+  .section-title { font-size: 13px; color: var(--text-sub); font-weight: bold; margin-bottom: 8px; }
+  
+  .history-item {
+    background: white; padding: 12px; border-radius: 8px; border: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+    transition: all 0.2s; user-select: none;
+  }
+  .history-item.selected { background: #e3f2fd; border-color: var(--blue); transform: scale(0.98); }
+  .history-score { font-weight: bold; color: var(--primary); font-size: 13px; text-align: right; }
+
+  
+  #history-area {
+    flex: 1; overflow-y: auto; padding: 10px;
+    display: flex; flex-direction: column-reverse;
+    gap: 8px;
+    overflow-anchor: none;
+  }
+
+  
+  @keyframes slideInUp {
+    from { transform: translate3d(0, 16px, 0); opacity: 0; }
+    to { transform: translate3d(0, 0, 0); opacity: 1; }
+  }
+
+  .end-card {
+    position: relative;
+    min-height: 44px;
+    background: white;
+    border-radius: 8px;
+    padding: 10px;
+    border-left: 4px solid var(--primary);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+    font-size: 14px;
+
+    display: flex;
+    align-items: center;
+
+    animation: slideInUp 0.3s ease-out forwards;
+    will-change: transform, opacity;
+  }
+
+  .card-end-num {
+    width: 52px;
+    color: #666;
+    font-weight: bold;
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .card-arrows {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    display: grid;
+    grid-template-columns: repeat(6, 28px);
+    column-gap: 2px;
+    align-items: center;
+    justify-content: center;
+    color: #555;
+    font-family: monospace;
+    font-weight: bold;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .card-arrow {
+    width: 28px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .card-end-total {
+    width: 40px;
+    margin-left: auto;
+    color: var(--primary);
+    font-weight: bold;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .card-end-num {
+    width: 52px;
+    color: #666;
+    font-weight: bold;
+    text-align: left;
+  }
+
+  .card-arrows {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(6, 28px);
+    justify-content: center;
+    align-items: center;
+    column-gap: 2px;
+    color: #555;
+    font-family: monospace;
+    font-weight: bold;
+    text-align: center;
+  }
+
+  .card-arrow {
+    width: 28px;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .card-end-total {
+    width: 40px;
+    color: var(--primary);
+    font-weight: bold;
+    text-align: right;
+    justify-self: end;
+  }
+  #input-area { background: white; border-top: 1px solid var(--border); padding: 10px; flex-shrink: 0; }
+  
+  .predict-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 5px; height: 24px; }
+  .predict-score { font-size: 12px; color: #666; font-weight: bold; transition: opacity 0.2s; }
+  
+  #toggle-eye { cursor: pointer; display: flex; align-items: center; color: var(--icon-gray); }
+
+  .current-end-display {
+    display: flex; justify-content: space-around; align-items: center;
+    background: #f8f9fa; border-radius: 8px; padding: 15px 5px; margin-bottom: 10px;
+    font-size: 20px; font-weight: bold; border: 1px solid var(--border);
+  }
+  .slot { width: 30px; text-align: center; border-bottom: 2px solid #ccc; height: 28px; }
+  .total-cell { width: 45px; text-align: right; color: var(--primary); border-left: 1px solid #ddd; }
+  .numpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .btn { padding: 12px; font-size: 18px; font-weight: bold; border: none; border-radius: 8px; background: #ecf0f1; cursor: pointer; }
+  .btn:active { background: #d0d3d4; }
+  .btn-action-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+  .btn-sub { padding: 10px; font-size: 13px; border: none; border-radius: 6px; color: white; cursor: pointer; font-weight: bold; }
+
+  .summary-card {
+    background: white; border-radius: 12px; padding: 15px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05); margin-bottom: 20px;
+    border: 1px solid var(--border); text-align: center;
+  }
+  .total-label { font-size: 12px; color: var(--text-sub); }
+  .total-score { font-size: 36px; font-weight: bold; color: var(--primary); margin: 5px 0; }
+  .half-scores { font-size: 18px; color: var(--text-main); font-weight: bold; margin-bottom: 10px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .stat-val { font-size: 16px; font-weight: bold; display: block; }
+
+  .half-table {
+    width: 100%; background: white; border-radius: 8px; border: 1px solid var(--border);
+    margin-bottom: 20px; border-collapse: collapse; overflow: hidden; font-size: 14px;
+  }
+  .half-table th, .half-table td { border: 1px solid var(--border); padding: 10px 8px; text-align: center; }
+  .half-table th { background: #f8f9fa; color: var(--text-sub); font-size: 11px; }
+  .subtotal-row { background: #f1f1f1; font-weight: bold; color: var(--primary); }
+
+  .end-detail-item {
+    background: white; border-radius: 8px; padding: 10px; margin-bottom: 6px;
+    display: flex; align-items: center; border: 1px solid var(--border);
+  }
+  .end-num { width: 34px; flex-shrink: 0; font-weight: bold; color: var(--text-sub); font-size: 12px; }
+  .arrows-row { flex: 1; display: flex; gap: 4px; justify-content: center; }
+  .arrow-badge {
+    width: 26px; height: 26px; border-radius: 4px; display: flex; 
+    align-items: center; justify-content: center; font-size: 11px; 
+    font-weight: bold; color: white;
+  }
+  .end-sum { width: 40px; text-align: right; font-weight: bold; color: var(--primary); }
+
+  .bg-gold { background: var(--gold); color: black; }
+  .bg-red { background: var(--red); color: white; }
+  .bg-blue { background: var(--blue); color: white; }
+  .bg-black { background: #222; color: white; }
+  .bg-white { background: white; color: black; border: 1px solid #ccc; }
+  .bg-miss { background: #ecf0f1; color: #7f8c8d; }
+
+  footer {
+    background: white; border-top: 1px solid var(--border);
+    padding: 15px; display: flex; gap: 10px;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+    box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+  }
+  .btn-footer { flex: 1; padding: 16px; border-radius: 10px; font-weight: bold; font-size: 15px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+  #action-bar {
+    position: absolute; bottom: calc(-1 * var(--action-bar-height)); left: 0; width: 100%; height: var(--action-bar-height);
+    background: white; border-top: 1px solid var(--border);
+    display: flex; justify-content: space-around; align-items: center;
+    transition: bottom 0.3s ease; z-index: 50; padding-bottom: env(safe-area-inset-bottom);
+  }
+  #action-bar.active { bottom: 0; }
+  .action-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: bold; color: var(--text-sub); cursor: pointer; flex: 1; }
+
+  .modal { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 100; justify-content: center; align-items: center; }
+  .modal-content { background: white; padding: 25px; border-radius: 15px; width: 85%; }
+  .chip-group { display: flex; flex-wrap: wrap; gap: 12px; margin: 15px 0 25px; }
+  .chip { padding: 12px 20px; border: 1px solid var(--border); border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; text-align: center; flex: 1; min-width: 80px; background: #fff; }
+  .chip.active { background: var(--primary); color: white; border-color: var(--primary); }
+  .input-field { width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 15px; outline: none; }
+</style>
+</head>
+<body>
+
+<div id="app-container">
+  
+  <div id="home-view" class="view active">
+    <header>
+      <span>Archery Score</span>
+      <div style="display:flex; gap:16px;">
+        <div onclick="exportData()" title="バックアップを書き出す"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></div>
+        <div onclick="triggerImport()" title="バックアップから復元"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+      </div>
+      <input type="file" id="import-file" accept="application/json" style="display:none" onchange="importData(event)">
+    </header>
+    <div id="home-scroll-area" class="scroll-area">
+      <textarea class="memo-area" id="focus-memo" placeholder="メモ" oninput="autoResize(this)"></textarea>
+      <div class="start-card" onclick="openStartConfig()">
+        <h2>🎯 練習を開始</h2>
+      </div>
+      <div class="activity-header">
+        <div class="section-title">Recent Activity</div>
+        <div style="display:flex; gap:15px; color:var(--icon-gray)">
+          <div onclick="openSort()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/></svg></div>
+          <div onclick="enterSelectionMode()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="m9 12 2 2 4-4"/></svg></div>
+        </div>
+      </div>
+      <div id="history-list"></div>
+    </div>
+    <div id="action-bar">
+      <div class="action-btn" onclick="exitSelectionMode()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>キャンセル</div>
+      <div class="action-btn" style="color:var(--blue)" onclick="copySelected()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>コピー</div>
+      <div class="action-btn" style="color:var(--red)" onclick="deleteSelected()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg>削除</div>
+    </div>
+  </div>
+
+  <div id="score-view" class="view">
+    <header><div style="width:40px"></div><span id="score-header-dist">70m</span><div style="width:40px"></div></header>
+    <div id="history-area"></div>
+    <div id="input-area">
+      <div class="predict-row" id="predict-container">
+        <span id="predict-label" class="predict-score">Est. <span id="est-val">0</span></span>
+        <div id="toggle-eye" onclick="togglePredict()"></div>
+      </div>
+      <div class="current-end-display">
+        <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+        <div class="slot"></div><div class="slot"></div><div class="slot"></div>
+        <div class="total-cell" id="current-sum">0</div>
+      </div>
+      <div class="numpad">
+        <button class="btn" style="background:var(--gold)" onclick="addArrow('X')">X</button>
+        <button class="btn" style="background:var(--gold)" onclick="addArrow(10)">10</button>
+        <button class="btn" style="background:var(--gold)" onclick="addArrow(9)">9</button>
+        <button class="btn" style="background:var(--red);color:white" onclick="addArrow(8)">8</button>
+        <button class="btn" style="background:var(--red);color:white" onclick="addArrow(7)">7</button>
+        <button class="btn" style="background:var(--blue);color:white" onclick="addArrow(6)">6</button>
+        <button class="btn" style="background:var(--blue);color:white" onclick="addArrow(5)">5</button>
+        <button class="btn" style="background:#222;color:white" onclick="addArrow(4)">4</button>
+        <button class="btn" style="background:#222;color:white" onclick="addArrow(3)">3</button>
+        <button class="btn" style="background:white;border:1px solid #ccc" onclick="addArrow(2)">2</button>
+        <button class="btn" style="background:white;border:1px solid #ccc" onclick="addArrow(1)">1</button>
+        <button class="btn" onclick="addArrow('M')">M</button>
+      </div>
+      <div class="btn-action-row">
+        <button class="btn-sub" style="background:var(--primary)" onclick="smartUndo()">修正</button>
+        <button class="btn-sub" style="background:#27ae60" onclick="showStats()">途中経過</button>
+        <button class="btn-sub" style="background:var(--red)" onclick="abortPractice()">中止</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="detail-view" class="view">
+    <header>スコア確認</header>
+    <div class="scroll-area" style="padding-bottom: 100px;">
+      <div class="summary-card">
+        <span class="total-label">Total Score</span>
+        <div class="total-score" id="det-total">0</div>
+        <div class="half-scores"><span id="det-f">0</span> / <span id="det-b">0</span></div>
+        <div class="stats-grid">
+          <div class="stat-item"><span class="total-label">Ave.</span><span class="stat-val" id="det-ave">0.00</span></div>
+          <div class="stat-item"><span class="total-label">10s+Xs</span><span class="stat-val" id="det-tens">0</span></div>
+          <div class="stat-item"><span class="total-label">Xs</span><span class="stat-val" id="det-xs">0</span></div>
+        </div>
+      </div>
+      <div class="section-title">Score Sheet</div>
+      <table class="half-table">
+        <thead id="det-sheet-head"></thead>
+        <tbody id="det-sheet-body"></tbody>
+      </table>
+      <div class="section-title">End-by-End Details</div>
+      <div id="det-list"></div>
+      
+      <div class="section-title" style="margin-top:20px;">Notes</div>
+      <textarea id="det-memo" class="detail-memo-area" placeholder="メモ" oninput="updateCurrentSessionMemo(this)"></textarea>
+    </div>
+    <footer style="position:absolute; bottom:0; left:0; width:100%;">
+      <button class="btn-footer" style="background:#ecf0f1; color:var(--primary)" onclick="copyDetailResult()">結果をコピー</button>
+      <button class="btn-footer" style="background:var(--primary); color:white" onclick="switchView('home-view', 'back')">ホームに戻る</button>
+    </footer>
+  </div>
+
+  <div id="start-modal" class="modal"><div class="modal-content"><h3 style="margin-bottom:20px;text-align:center;">距離を選択</h3><div class="chip-group" id="practice-dist-chips" style="flex-direction:column;"><div class="chip active" onclick="selectStartDist(this)">70m</div><div class="chip" onclick="selectStartDist(this)">SH</div><div class="chip" onclick="selectStartDist(this)">18m</div><div class="chip" onclick="selectStartDist(this)">カスタム</div></div><div id="custom-dist-inputs" style="display:none; gap:10px; align-items:center; margin:-10px 0 20px;"><input type="number" id="custom-dist-front" class="input-field" placeholder="前半 (m)" style="margin-bottom:0;"><span style="color:var(--text-sub)">/</span><input type="number" id="custom-dist-back" class="input-field" placeholder="後半 (m)" style="margin-bottom:0;"></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:15px;"><button onclick="closeStartConfig()" class="btn-sub" style="background:#ccc;color:#333;height:50px;">キャンセル</button><button onclick="startNewPractice()" class="btn-sub" style="background:var(--primary);height:50px;">開始</button></div></div></div>
+
+  <div id="sort-modal" class="modal"><div class="modal-content"><h3 style="margin-bottom:20px;text-align:center;">ソート・フィルタ</h3><label class="total-label">距離</label><div class="chip-group" id="sort-dist-chips"><div class="chip active" onclick="selectSortDist(this)">All</div><div class="chip" onclick="selectSortDist(this)">70m</div><div class="chip" onclick="selectSortDist(this)">SH</div><div class="chip" onclick="selectSortDist(this)">18m</div></div><label class="total-label">期間</label><div style="display:flex;gap:8px;align-items:center;margin-bottom:15px;"><input type="date" id="sort-start" class="input-field" style="margin-bottom:0;">~<input type="date" id="sort-end" class="input-field" style="margin-bottom:0;"></div><label class="total-label">検索</label><input type="text" id="sort-keyword" class="input-field" placeholder="キーワード"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;"><button onclick="clearSort()" class="btn-sub" style="background:#ecf0f1;color:var(--primary);">クリア</button><button onclick="applySort()" class="btn-sub" style="background:var(--primary)">適用</button></div><button onclick="closeSort()" class="btn-sub" style="background:none;color:var(--text-sub);width:100%;margin-top:10px;">閉じる</button></div></div>
+
+  <div id="stats-modal" class="modal" onclick="this.style.display='none'"><div class="modal-content" style="text-align:center;"><h3 style="color:var(--primary);margin-bottom:15px;">現在の統計</h3><div id="stats-body" style="margin:20px 0;line-height:2.5;font-size:18px;"></div><button class="btn-sub" style="background:var(--primary);width:100%;padding:15px;">閉じる</button></div></div>
+</div>
+
+<script>
+  let isSelectionMode = false, selectedIds = new Set();
+  let historyData = JSON.parse(localStorage.getItem('historyData') || "[]");
+  let currentDist = "70m", sortDist = "All";
+  let current = [], allEndsData = [], allScores = [], tens = 0, xs = 0, predictVisible = true;
+  let viewingSessionId = null;
+
+  const eyeOpen = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`;
+  const eyeOff = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`;
+
+  function switchView(id, direction = 'forward') {
+    const nextView = document.getElementById(id);
+    const currentActive = document.querySelector('.view.active');
+
+    if (nextView === currentActive) return;
+
+    if (direction === 'back') {
+      nextView.style.transition = 'none';
+      nextView.classList.add('active');
+      nextView.style.zIndex = '1';
+
+      void nextView.offsetWidth;
+      nextView.style.transition = '';
+
+      if (currentActive) {
+        currentActive.style.zIndex = '2';
+        currentActive.classList.remove('active');
+      }
+
+      setTimeout(() => {
+        nextView.style.zIndex = '';
+        if (currentActive) currentActive.style.zIndex = '';
+      }, 350);
+    } else {
+      if (currentActive) {
+        currentActive.classList.add('prev-active');
+        currentActive.classList.remove('active');
+      }
+
+      nextView.classList.add('active');
+
+      setTimeout(() => {
+        document.querySelectorAll('.view.prev-active').forEach(v => {
+          if (v !== nextView) v.classList.remove('prev-active');
+        });
+      }, 350);
+    }
+
+    if(id === 'home-view') { viewingSessionId = null; applySort(); }
+  }
+
+  function openStartConfig() { document.getElementById('start-modal').style.display='flex'; }
+  function closeStartConfig() { document.getElementById('start-modal').style.display='none'; }
+  function selectStartDist(el) { 
+    document.querySelectorAll('#practice-dist-chips .chip').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    const customRow = document.getElementById('custom-dist-inputs');
+    if (el.innerText === 'カスタム') {
+      currentDist = 'custom';
+      customRow.style.display = 'flex';
+    } else {
+      currentDist = el.innerText;
+      customRow.style.display = 'none';
+    }
+  }
+
+  function startNewPractice() {
+    if (currentDist === 'custom') {
+      const f = document.getElementById('custom-dist-front').value.trim();
+      const b = document.getElementById('custom-dist-back').value.trim();
+      if (!f || !b) { alert('前半と後半の距離を入力してください'); return; }
+      currentDist = `${f}m/${b}m`;
+    }
+    allEndsData = []; allScores = []; current = []; tens = 0; xs = 0;
+    document.getElementById('score-header-dist').innerText = currentDist;
+    document.getElementById('history-area').innerHTML = "";
+    closeStartConfig(); renderInput(); updateEyeIcon();
+    switchView('score-view');
+  }
+
+  function refreshCounts() {
+    let t = 0, x = 0;
+    allEndsData.forEach(end => {
+      end.forEach(val => {
+        if(val === 'X') { x++; t++; }
+        else if(val === 10) { t++; }
+      });
+    });
+    current.forEach(val => {
+      if(val === 'X') { x++; t++; }
+      else if(val === 10) { t++; }
+    });
+    tens = t; xs = x;
+  }
+
+  function addArrow(val) {
+    if(current.length < 6) {
+      current.push(val);
+      refreshCounts();
+      renderInput();
+      if(current.length===6) setTimeout(commitEnd, 200);
+    }
+  }
+
+  function ordinal(n) {
+    const j = n % 10, k = n % 100;
+    if (j === 1 && k !== 11) return n + "st";
+    if (j === 2 && k !== 12) return n + "nd";
+    if (j === 3 && k !== 13) return n + "rd";
+    return n + "th";
+  }
+
+  function commitEnd(){
+    let s = current.reduce((a,v)=>a+(v==='X'||v===10?10:(v==='M'?0:v)),0);
+    allScores.push(s); allEndsData.push([...current]);
+    const ha = document.getElementById('history-area');
+
+    const card = document.createElement('div'); card.className='end-card';
+    card.innerHTML = `
+      <div class="card-end-num">${ordinal(allEndsData.length)}</div>
+      <div class="card-arrows">
+        ${current.map(v => `<div class="card-arrow">${v}</div>`).join('')}
+      </div>
+      <div class="card-end-total">${s}</div>
+    `;
+    ha.prepend(card);
+
+    current=[];
+    renderInput();
+    let maxEnds = (currentDist === "18m") ? 10 : 12;
+    if(allEndsData.length >= maxEnds) saveAndFinish(true);
+  }
+
+  function smartUndo() {
+    if(current.length > 0) {
+      current.pop();
+    } else if(allEndsData.length > 0) {
+      const last = allEndsData.pop(); allScores.pop();
+      const ha = document.getElementById('history-area');
+      const cards = ha.querySelectorAll('.end-card');
+      if (cards.length) ha.removeChild(cards[cards.length - 1]);
+      current = last;
+    }
+    refreshCounts();
+    renderInput();
+  }
+
+  function renderInput() {
+    const predictContainer = document.getElementById('predict-container');
+    predictContainer.style.display = (currentDist === "SH") ? "none" : "flex";
+
+    const slots = document.querySelectorAll('.slot'); let s=0;
+    slots.forEach((el,i)=>{ let v=current[i]||""; el.innerText=v; if(v==='X'||v===10)s+=10;else if(v!=='M'&&v!=="")s+=v; });
+    document.getElementById('current-sum').innerText = s;
+    let targetTotalShots = (currentDist === "18m") ? 60 : 72;
+    let total = allScores.reduce((a,b)=>a+b,0)+s, shots = (allEndsData.length*6)+current.length;
+    document.getElementById('est-val').innerText = shots>0?Math.round((total/shots)*targetTotalShots):0;
+  }
+
+  function abortPractice() {
+    if(confirm("保存せずに終了しますか？")) { switchView('home-view', 'back'); }
+  }
+
+  function saveAndFinish(isAuto = false){
+    if(!isAuto && !confirm("練習を終了して保存しますか？")) return;
+    refreshCounts();
+    let t = allScores.reduce((a,b)=>a+b,0);
+    let halfSplit = (currentDist === "18m") ? 5 : 6;
+    let f = allScores.slice(0, halfSplit).reduce((a,b)=>a+b,0);
+    let b = allScores.slice(halfSplit, halfSplit*2).reduce((a,b)=>a+b,0);
+    let session = { id: Date.now(), ts: new Date().toISOString(), dist: currentDist, f, b, t, tens, xs, ends: [...allEndsData], memo: "" };
+    historyData.unshift(session); localStorage.setItem('historyData', JSON.stringify(historyData));
+    openDetail(session);
+  }
+
+  function openDetail(item) {
+    viewingSessionId = item.id;
+    document.getElementById('det-total').innerText = item.t;
+    document.getElementById('det-f').innerText = item.f;
+    document.getElementById('det-b').innerText = item.b;
+    let totalShots = item.ends.length * 6;
+    document.getElementById('det-ave').innerText = totalShots > 0 ? (item.t / totalShots).toFixed(2) : "0.00";
+    document.getElementById('det-tens').innerText = item.tens;
+    document.getElementById('det-xs').innerText = item.xs;
+    document.getElementById('det-memo').value = item.memo || "";
+
+    const head = document.getElementById('det-sheet-head'), sheet = document.getElementById('det-sheet-body'), list = document.getElementById('det-list');
+    sheet.innerHTML = ""; list.innerHTML = "";
+    
+    let halfCount = (item.dist === "18m") ? 5 : 6;
+    let headerHtml = "<tr>";
+    for(let i=1; i<=halfCount; i++) headerHtml += `<th>${i}</th>`;
+    headerHtml += `<th class="subtotal-row">Sub</th></tr>`;
+    head.innerHTML = headerHtml;
+
+    let row1 = "<tr>", row2 = "<tr>";
+    let subF = 0, subB = 0;
+
+    item.ends.forEach((arrows, i) => {
+      const sum = arrows.reduce((a,v)=>a+(v==='X'||v===10?10:(v==='M'?0:v)),0);
+      if(i < halfCount) { 
+        row1 += `<td>${sum}</td>`; subF += sum;
+        if(i === halfCount - 1) row1 += `<td class="subtotal-row">${subF}</td></tr>`; 
+      } else if(i < halfCount * 2) { 
+        row2 += `<td>${sum}</td>`; subB += sum;
+        if(i === (halfCount * 2) - 1) row2 += `<td class="subtotal-row">${subB}</td></tr>`; 
+      }
+      const div = document.createElement('div'); div.className = 'end-detail-item';
+      let arrowHtml = arrows.map(v => `<div class="arrow-badge ${getArrowClass(v)}">${v}</div>`).join('');
+      div.innerHTML = `<div class="end-num">${ordinal(i+1)}</div><div class="arrows-row">${arrowHtml}</div><div class="end-sum">${sum}</div>`;
+      list.appendChild(div);
+    });
+    sheet.innerHTML = row1 + row2;
+    switchView('detail-view');
+  }
+
+  function updateCurrentSessionMemo(el) {
+    if(!viewingSessionId) return;
+    const idx = historyData.findIndex(d => d.id === viewingSessionId);
+    if(idx !== -1) { historyData[idx].memo = el.value; localStorage.setItem('historyData', JSON.stringify(historyData)); }
+  }
+
+  function getArrowClass(v) {
+    if(v==='X'||v===10||v===9) return 'bg-gold'; if(v===8||v===7) return 'bg-red'; if(v===6||v===5) return 'bg-blue';
+    if(v===4||v===3) return 'bg-black'; if(v===2||v===1) return 'bg-white'; return 'bg-miss';
+  }
+
+  function copyDetailResult() {
+    const f = document.getElementById('det-f').innerText, b = document.getElementById('det-b').innerText, t = document.getElementById('det-total').innerText;
+    navigator.clipboard.writeText(`${f}/${b}/${t}`).then(()=>alert("コピーしました"));
+  }
+
+  function renderHomeList(data) {
+    const list = document.getElementById('history-list'); list.innerHTML = "";
+    data.forEach(item => {
+      const div = document.createElement('div'); div.className = `history-item ${selectedIds.has(item.id.toString()) ? 'selected' : ''}`;
+      const d = new Date(item.ts);
+      div.innerHTML = `<div><span style="font-size:14px;font-weight:bold;">${d.getFullYear()}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getDate().toString().padStart(2,'0')} - ${item.dist}</span></div><div class="history-score">${item.f} / ${item.b} / ${item.t}</div>`;
+      div.onclick = () => isSelectionMode ? toggleSelect(item.id.toString(), div) : openDetail(item);
+      list.appendChild(div);
+    });
+  }
+
+  function enterSelectionMode() { 
+    isSelectionMode = true; 
+    document.getElementById('action-bar').classList.add('active'); 
+    document.getElementById('home-scroll-area').style.paddingBottom = 'var(--action-bar-height)';
+  }
+  function exitSelectionMode() { 
+    isSelectionMode = false; 
+    selectedIds.clear(); 
+    document.getElementById('action-bar').classList.remove('active'); 
+    document.getElementById('home-scroll-area').style.paddingBottom = '20px';
+    applySort(); 
+  }
+  function toggleSelect(id, el) { if(selectedIds.has(id)){ selectedIds.delete(id); el.classList.remove('selected'); if(selectedIds.size===0)exitSelectionMode(); } else { selectedIds.add(id); el.classList.add('selected'); } }
+  
+  function copySelected() {
+    const sel = historyData.filter(d => selectedIds.has(d.id.toString())).sort((a,b) => new Date(a.ts) - new Date(b.ts));
+    let lastDateStr = "";
+    const text = sel.map(d => { 
+      const dt = new Date(d.ts); const m = dt.getMonth() + 1, date = dt.getDate();
+      const currentDateStr = `${m}/${date}`;
+      let displayDate = (currentDateStr === lastDateStr) ? "　".repeat(currentDateStr.length - 1) : currentDateStr;
+      lastDateStr = currentDateStr;
+      return `${displayDate}\t${d.f}/${d.b}/${d.t}`; 
+    }).join('\n');
+    navigator.clipboard.writeText(text).then(() => { alert("コピーしました"); exitSelectionMode(); });
+  }
+
+  function deleteSelected() { if(confirm("削除しますか？")){ historyData = historyData.filter(d => !selectedIds.has(d.id.toString())); localStorage.setItem('historyData', JSON.stringify(historyData)); exitSelectionMode(); } }
+
+  function openSort() { document.getElementById('sort-modal').style.display='flex'; }
+  function closeSort() { document.getElementById('sort-modal').style.display='none'; }
+  function selectSortDist(el) { document.querySelectorAll('#sort-dist-chips .chip').forEach(c => c.classList.remove('active')); el.classList.add('active'); sortDist = el.innerText; }
+  function clearSort() {
+    sortDist = "All"; document.querySelectorAll('#sort-dist-chips .chip').forEach(c => { c.classList.toggle('active', c.innerText==="All"); });
+    document.getElementById('sort-start').value = ""; document.getElementById('sort-end').value = ""; document.getElementById('sort-keyword').value = "";
+    applySort();
+  }
+  function applySort() {
+    const s = document.getElementById('sort-start').value, e = document.getElementById('sort-end').value, k = document.getElementById('sort-keyword').value.toLowerCase();
+    const filtered = historyData.filter(i => {
+      const dMatch = (sortDist==="All" || i.dist===sortDist), dt = i.ts.split('T')[0];
+      return dMatch && (!s || dt>=s) && (!e || dt<=e) && (!k || (i.memo && i.memo.toLowerCase().includes(k)));
+    });
+    renderHomeList(filtered); closeSort();
+  }
+
+  function autoResize(t) { t.style.height='auto'; t.style.height=t.scrollHeight+'px'; localStorage.setItem('home_memo', t.value); }
+  function togglePredict() { predictVisible=!predictVisible; document.getElementById('predict-label').style.opacity=predictVisible?"1":"0"; updateEyeIcon(); }
+  function updateEyeIcon() { document.getElementById('toggle-eye').innerHTML = predictVisible ? eyeOpen : eyeOff; }
+  
+  function showStats() {
+    refreshCounts();
+    let s = current.reduce((a,v)=>a+(v==='X'||v===10?10:(v==='M'?0:v)),0), t = allScores.reduce((a,b)=>a+b,0)+s, n = (allEndsData.length*6)+current.length;
+    document.getElementById('stats-body').innerHTML = `Total: <b>${t}</b><br>10s: ${tens} / Xs: ${xs}<br>Avg: ${(t/n||0).toFixed(2)}`;
+    document.getElementById('stats-modal').style.display='flex';
+  }
+
+  function exportData() {
+    const payload = {
+      app: "archery-score-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      historyData: historyData,
+      homeMemo: localStorage.getItem('home_memo') || ""
+    };
+
+    const json = JSON.stringify(payload, null, 2);
+    const fileName = `archery-backup-${new Date().toISOString().slice(0,10)}.json`;
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+
+    try {
+      a.href = url;
+      a.download = fileName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+    } finally {
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  function triggerImport() { document.getElementById('import-file').click(); }
+
+  function importData(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = JSON.parse(e.target.result);
+        const incoming = data.historyData;
+        if (!Array.isArray(incoming)) { alert("正しいバックアップファイルではありません"); return; }
+
+        const willMerge = confirm(`${incoming.length}件の記録が見つかりました。\n\n「OK」= 今のデータに追加(重複は自動でスキップ)\n「キャンセル」= 全て置き換え`);
+        if (willMerge) {
+          const existingIds = new Set(historyData.map(d => d.id));
+          const newOnes = incoming.filter(d => !existingIds.has(d.id));
+          historyData = [...historyData, ...newOnes];
+        } else {
+          if (!confirm("現在のデータを全て削除してバックアップの内容に置き換えます。元に戻せません。よろしいですか？")) return;
+          historyData = incoming;
+        }
+        historyData.sort((a, b) => new Date(b.ts) - new Date(a.ts));
+        localStorage.setItem('historyData', JSON.stringify(historyData));
+
+        if (data.homeMemo) {
+          localStorage.setItem('home_memo', data.homeMemo);
+          const m = document.getElementById('focus-memo'); m.value = data.homeMemo; autoResize(m);
+        }
+        applySort();
+        alert("復元が完了しました");
+      } catch (err) {
+        alert("読み込みに失敗しました。ファイルが壊れているか、JSON形式ではありません。");
+      } finally {
+        event.target.value = "";
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  window.onload = () => {
+    const m = document.getElementById('focus-memo'); m.value = localStorage.getItem('home_memo')||""; autoResize(m);
+    applySort(); updateEyeIcon();
+  };
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js')
+        .then(registration => {
+          console.log('ServiceWorker registration successful with scope: ', registration.scope);
+        })
+        .catch(err => {
+          console.log('ServiceWorker registration failed: ', err);
+        });
+    });
+  }
+</script>
+</body>
+</html>
